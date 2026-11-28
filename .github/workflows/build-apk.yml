@@ -25,6 +25,8 @@ jobs:
 
       - name: Init Capacitor project
         run: |
+          rm -f capacitor.config.json
+          rm -rf android
           npx cap init Marsal com.marsal.app --web-dir=.
           npx cap add android
           npx cap sync android
