@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marsal V6</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#0f1a1f;color:#fff;font-family:system-ui}
+header{background:#0d3b34;padding:14px;display:flex;justify-content:space-between;align-items:center}
+.card{max-width:520px;margin:16px auto;padding:14px}
+input{width:100%;padding:15px;margin:9px 0;border-radius:14px;border:0;background:#24383d;color:#fff;font-size:17px}
+button{width:100%;padding:15px;border:0;border-radius:14px;background:#22c55e;font-size:19px;font-weight:800;cursor:pointer}
+#msg{margin-top:12px;background:#1c2f34;padding:12px;border-radius:12px;white-space:pre-wrap}
+#chatScreen,#otpBox,#chatsScreen{display:none}
+.msg{background:#24383d;padding:10px;border-radius:12px;margin:8px 0;max-width:85%}
+.msg.me{background:#1a5c3a;margin-left:auto}
+.chatrow{background:#1c2f34;padding:14px;border-radius:14px;margin:9px 0;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.chatrow b{font-size:18px} .chatrow small{color:#9fb8b1}
+img.thumb{max-width:100%;border-radius:10px}
+#newBanner{background:#f59e0b;color:#000;padding:10px;border-radius:10px;display:none;text-align:center;font-weight:800;margin:10px 0}
+.topbtn{background:#38bdf8;margin:6px 0}
+</style></head>
+<body>
+<header><span>💬 مرسال V6</span><span id="hdrMe"></span></header>
+
+<div class="card" id="loginBox">
+<h1 style="text-align:center">مرسال</h1>
+<p style="text-align:center;color:#cfe3dd">سجل مرة واحدة، وبيدخل لك تلقائياً</p>
+<input id="phone" placeholder="رقم الجوال"><input id="name" placeholder="الاسم">
+<button onclick="requestCode()">➜ طلب رمز التأكيد</button><div id="msg">✅ السيرفر مربوط</div>
+</div>
+
+<div class="card" id="otpBox">
+<h2 style="text-align:center">أدخل رمز التأكيد</h2><p id="otpHint" style="text-align:center"></p>
+<input id="otp" placeholder="4 أرقام" inputmode="numeric">
+<button onclick="verifyCode()">تأكيد ودخول</button>
+<button onclick="backToLogin()" style="background:#666;margin-top:10px">رجوع</button>
+</div>
+
+<div class="card" id="chatsScreen">
+<h2>💬 محادثاتي</h2>
+<div id="newBanner">🔔 وصلتك رسالة جديدة!</div>
+<button onclick="openAddContact()" style="background:#38bdf8">➕ إضافة رقم / محادثة جديدة</button>
+<div id="addBox" style="display:none;background:#1c2f34;padding:12px;border-radius:12px;margin:10px 0">
+<input id="newPhone" placeholder="اكتب رقم جديد">
+<button onclick="startNewChat()">فتح محادثة مع هذا الرقم</button>
+<button onclick="tryPhoneContacts()" style="background:#f59e0b;margin-top:8px">📇 فتح جهات اتصال الهاتف</button>
+<div id="profilesList"></div>
+</div>
+<div id="chatsList"></div>
+<button onclick="logout()" style="background:#666;margin-top:12px">خروج</button>
+</div>
+
+<div class="card" id="chatScreen">
+<button onclick="backToChats()" style="background:#666">⬅ رجوع للمحادثات</button>
+<h2 id="chatTitle"></h2>
+<div id="chatMsgs"></div>
+<input id="txt" placeholder="اكتب رسالتك هنا...">
+<input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.txt,.zip" style="background:#1c2f34">
+<button onclick="sendMsg()">إرسال</button>
+<button onclick="sendFile()" style="background:#f59e0b;margin-top:8px">📎 إرسال الملف / الصورة المختارة</button>
+<div id="sendErr" style="margin-top:10px;color:#fca5a5"></div>
+</div>
+
+<script src="config.js"></script>
+<script>
+let sb=null, me=null, myCode='', currentChat=null, lastCount=0, lastIds=new Set();
+try{ if(window.MARSAL_CONFIG && window.MARSAL_CONFIG.SUPABASE_URL){ sb=supabase.createClient(window.MARSAL_CONFIG.SUPABASE_URL, window.MARSAL_CONFIG.SUPABASE_KEY);} }catch(e){}
+function genCode(p){ return p.slice(-4).split('').reverse().join(''); }
+function requestCode(){
+  const phone=document.getElementById('phone').value.trim(), name=document.getElementById('name').value.trim();
+  if(!phone||!name){ document.getElementById('msg').textContent='❌ اكتب الرقم والاسم'; return; }
+  myCode=genCode(phone);
+  document.getElementById('loginBox').style.display='none'; document.getElementById('otpBox').style.display='block';
+  document.getElementById('otpHint').textContent='رمزك التجريبي: '+myCode+' (أو 1234)';
+}
+function backToLogin(){ document.getElementById('otpBox').style.display='none'; document.getElementById('loginBox').style.display='block'; }
+async function verifyCode(){
+  const phone=document.getElementById('phone').value.trim(), name=document.getElementById('name').value.trim(), otp=document.getElementById('otp').value.trim();
+  if(otp!==myCode && otp!=='1234'){ alert('رمز خاطئ، رمزك '+myCode); return; }
+  me={phone,name}; localStorage.setItem('marsal_me', JSON.stringify(me));
+  if(sb){ try{ await sb.from('profiles').upsert({phone:phone,name:name},{onConflict:'phone'}); }catch(e){} }
+  showChats();
+}
+function showChats(){
+  document.getElementById('loginBox').style.display='none'; document.getElementById('otpBox').style.display='none';
+  document.getElementById('chatScreen').style.display='none'; document.getElementById('chatsScreen').style.display='block';
+  document.getElementById('hdrMe').textContent=me.name+' ('+me.phone+')';
+  loadChats(); startRealtime();
+}
+function openAddContact(){
+  const b=document.getElementById('addBox'); b.style.display = b.style.display==='none'?'block':'none';
+  loadProfiles();
+}
+async function loadProfiles(){
+  if(!sb) return;
+  const {data}=await sb.from('profiles').select('*').order('created_at',{ascending:false}).limit(50);
+  const others=(data||[]).filter(p=>p.phone!==me.phone);
+  document.getElementById('profilesList').innerHTML='<h3>📇 المسجلين في مرسال:</h3>'+(others.map(p=>'<div class=chatrow onclick="openChat(\''+p.phone+'\',\''+p.name+'\')"><b>'+p.name+'</b><small>'+p.phone+'</small></div>').join('')||'<div>لا أحد بعد</div>');
+}
+async function tryPhoneContacts(){
+  try{
+    if(!navigator.contacts || !navigator.contacts.select){ document.getElementById('profilesList').innerHTML='<div>⚠️ جوالك / متصفحك ما يدعم فتح جهات الهاتف مباشرة، اختر من قائمة مرسال فوق، أو اكتب الرقم يدوياً.</div>'; return; }
+    const contacts=await navigator.contacts.select(['name','tel'],{multiple:false});
+    if(contacts && contacts[0] && contacts[0].tel && contacts[0].tel[0]){
+      const num=contacts[0].tel[0].replace(/\D/g,'').slice(-9);
+      document.getElementById('newPhone').value=num;
+      openChat(num, contacts[0].name?contacts[0].name[0]:num);
+    }
+  }catch(e){ document.getElementById('profilesList').innerHTML='<div>⚠️ لم تسمح بالوصول للجهات، اختر من قائمة مرسال.</div>'; }
+}
+function startNewChat(){
+  const p=document.getElementById('newPhone').value.trim();
+  if(!p){ alert('اكتب الرقم'); return; }
+  openChat(p,p);
+}
+async function loadChats(){
+  if(!sb) return;
+  const {data}=await sb.from('messages').select('*').order('created_at',{ascending:false}).limit(200);
+  const all=data||[];
+  const map={};
+  all.forEach(m=>{
+    const other=m.sender_phone===me.phone?m.receiver_phone:m.sender_phone;
+    if(!other) return;
+    if(!map[other] || new Date(m.created_at)>new Date(map[other].created_at)) map[other]=m;
+  });
+  const keys=Object.keys(map);
+  document.getElementById('chatsList').innerHTML='<h3>محادثاتك:</h3>'+(keys.map(k=>{
+    const last=map[k];
+    return '<div class=chatrow onclick="openChat(\''+k+'\',\''+k+'\')"><div><b>'+k+'</b><br><small>'+(last.text||'📎 ملف / صورة')+'</small></div><small>'+(last.created_at?last.created_at.slice(11,16):'')+'</small></div>';
+  }).join('')||'<div>لا توجد محادثات بعد، اضغط ➕ إضافة رقم وابدأ</div>');
+  // تنبيه داخل التطبيق
+  const newIds=all.filter(m=>m.receiver_phone===me.phone).map(m=>m.id);
+  const fresh=newIds.filter(id=>!lastIds.has(id));
+  if(lastIds.size>0 && fresh.length>0 && !currentChat){
+    document.getElementById('newBanner').style.display='block';
+    try{ new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=').play(); }catch(e){}
+    setTimeout(()=>{ document.getElementById('newBanner').style.display='none'; },4000);
+  }
+  lastIds=new Set(newIds);
+}
+function openChat(phone, name){
+  currentChat=phone;
+  document.getElementById('chatsScreen').style.display='none';
+  document.getElementById('chatScreen').style.display='block';
+  document.getElementById('chatTitle').textContent='💬 '+(name||phone)+' ('+phone+')';
+  loadChatMsgs();
+}
+function backToChats(){ currentChat=null; document.getElementById('chatScreen').style.display='none'; document.getElementById('chatsScreen').style.display='block'; loadChats(); }
+async function loadChatMsgs(){
+  if(!sb||!currentChat) return;
+  const {data,error}=await sb.from('messages').select('*').order('created_at',{ascending:true}).limit(200);
+  if(error){ document.getElementById('chatMsgs').innerHTML='<div>خطأ: '+error.message+'</div>'; return; }
+  const mine=(data||[]).filter(m=>(m.sender_phone===me.phone && m.receiver_phone===currentChat)||(m.sender_phone===currentChat && m.receiver_phone===me.phone));
+  document.getElementById('chatMsgs').innerHTML=mine.map(m=>{
+    const isMe=m.sender_phone===me.phone;
+    let body='';
+    if(m.file_data && m.file_data.startsWith('data:image')) body='<img class=thumb src="'+m.file_data+'"><br>';
+    else if(m.file_data) body='<a href="'+m.file_data+'" download="'+(m.file_name||'file')+'" style="color:#7dd3fc">📎 تحميل الملف: '+(m.file_name||'ملف')+'</a><br>';
+    body+= (m.text||'');
+    return '<div class="msg '+(isMe?'me':'')+'">'+body+'<br><small>'+(m.created_at||'')+'</small></div>';
+  }).join('')||'<div>لا توجد رسائل في هذه المحادثة بعد</div>';
+  window.scrollTo(0,document.body.scrollHeight);
+}
+async function sendMsg(){
+  const txt=document.getElementById('txt').value.trim();
+  if(!txt||!currentChat){ document.getElementById('sendErr').textContent='❌ اكتب رسالة'; return; }
+  const {error}=await sb.from('messages').insert({sender_phone:me.phone, receiver_phone:currentChat, text:txt});
+  if(error){ document.getElementById('sendErr').textContent='❌ '+error.message; return; }
+  document.getElementById('txt').value=''; document.getElementById('sendErr').textContent=''; loadChatMsgs(); loadChats();
+}
+async function sendFile(){
+  const f=document.getElementById('fileInput').files[0];
+  if(!f||!currentChat){ document.getElementById('sendErr').textContent='❌ اختر ملف أولاً'; return; }
+  if(f.size>1500000){ document.getElementById('sendErr').textContent='❌ الملف كبير، اختر ملف أصغر من 1.5 ميجا للتجربة'; return; }
+  const reader=new FileReader();
+  reader.onload=async()=>{
+    const {error}=await sb.from('messages').insert({sender_phone:me.phone, receiver_phone:currentChat, text:'📎 '+f.name, file_data:reader.result, file_name:f.name});
+    if(error){ document.getElementById('sendErr').textContent='❌ '+error.message; return; }
+    document.getElementById('fileInput').value=''; loadChatMsgs();
+  };
+  reader.readAsDataURL(f);
+}
+let timer=null;
+function startRealtime(){
+  if(timer) return;
+  // تحديث تلقائي كل 3 ثواني = رسائل فورية بدون زر تحديث
+  timer=setInterval(()=>{ if(currentChat) loadChatMsgs(); else loadChats(); },3000);
+  try{
+    sb.channel('marsal-live').on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},()=>{ if(currentChat) loadChatMsgs(); else loadChats(); }).subscribe();
+  }catch(e){}
+}
+function logout(){ localStorage.removeItem('marsal_me'); location.reload(); }
+const saved=localStorage.getItem('marsal_me');
+if(saved){ me=JSON.parse(saved); showChats(); }
+</script>
+</body></html>
