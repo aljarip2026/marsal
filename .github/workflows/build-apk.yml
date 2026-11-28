@@ -25,6 +25,7 @@ jobs:
         run: |
           mkdir -p android/app/src/main/java/com/marsal/app
           mkdir -p android/app/src/main/assets
+          mkdir -p android/gradle/wrapper
           cp -r www/* android/app/src/main/assets/
           cat > android/settings.gradle <<'EOF'
           include ':app'
@@ -43,7 +44,6 @@ jobs:
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
           EOF
-          mkdir -p android/gradle/wrapper
           cat > android/app/build.gradle <<'EOF'
           apply plugin: 'com.android.application'
           android {
@@ -95,6 +95,7 @@ jobs:
       - name: Build APK
         run: |
           cd android
+          curl -L -o gradlew https://raw.githubusercontent.com/gradle/gradle/v8.0.0/gradlew
           chmod +x gradlew
           ./gradlew assembleDebug
 
