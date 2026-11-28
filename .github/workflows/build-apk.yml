@@ -1,8 +1,6 @@
 name: Build Marsal APK
-
 on:
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,9 +13,8 @@ jobs:
       - name: Prepare and Build
         run: |
           python3 << 'PYEOF'
-          import os, pathlib, textwrap
+          import pathlib, textwrap, shutil
           pathlib.Path("www").mkdir(exist_ok=True)
-          import shutil
           shutil.copy("index.html", "www/index.html")
           shutil.copy("config.js", "www/config.js")
           base = pathlib.Path("android/app/src/main")
@@ -27,69 +24,29 @@ jobs:
           for f in pathlib.Path("www").glob("*"):
               shutil.copy(f, base/"assets"/f.name)
           pathlib.Path("android/settings.gradle").write_text("include ':app'\n")
-          pathlib.Path("android/build.gradle").write_text(textwrap.dedent("""\
-              buildscript {
-                  repositories { google(); mavenCentral() }
-                  dependencies { classpath 'com.android.tools.build:gradle:8.1.4' }
-              }
-              allprojects { repositories { google(); mavenCentral() } }
-              """))
-          pathlib.Path("android/gradle/wrapper/gradle-wrapper.properties").write_text(textwrap.dedent("""\
-              distributionBase=GRADLE_USER_HOME
-              distributionPath=wrapper/dists
-              distributionUrl=https\\://services.gradle.org/distributions/gradle-8.0-bin.zip
-              zipStoreBase=GRADLE_USER_HOME
-              zipStorePath=wrapper/dists
-              """))
-          pathlib.Path("android/app/build.gradle").write_text(textwrap.dedent("""\
-              apply plugin: 'com.android.application'
-              android {
-                  namespace 'com.marsal.app'
-                  compileSdk 34
-                  defaultConfig {
-                      applicationId 'com.marsal.app'
-                      minSdk 24
-                      targetSdk 34
-                      versionCode 1
-                      versionName '1.0'
-                  }
-                  buildTypes { release { minifyEnabled false } }
-                  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-              }
-              """))
-          pathlib.Path("android/app/src/main/AndroidManifest.xml").write_text(textwrap.dedent("""\
-              <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-                  <uses-permission android:name="android.permission.INTERNET" />
-                  <application android:label="Marsal" android:usesCleartextTraffic="true">
-                      <activity android:name=".MainActivity" android:exported="true">
-                          <intent-filter>
-                              <action android:name="android.intent.action.MAIN" />
-                              <category android:name="android.intent.category.LAUNCHER" />
-                          </intent-filter>
-                      </activity>
-                  </application>
-              </manifest>
-              """))
-          pathlib.Path("android/app/src/main/java/com/marsal/app/MainActivity.java").write_text(textwrap.dedent("""\
-              package com.marsal.app;
-              import android.app.Activity;
-              import android.os.Bundle;
-              import android.webkit.WebSettings;
-              import android.webkit.WebView;
-              public class MainActivity extends Activity {
-                  @Override protected void onCreate(Bundle s) {
-                      super.onCreate(s);
-                      WebView w = new WebView(this);
-                      w.setWebChromeClient(new android.webkit.WebChromeClient());
-                      WebSettings st = w.getSettings();
-                      st.setJavaScriptEnabled(true);
-                      st.setDomStorageEnabled(true);
-                      setContentView(w);
-                      w.loadUrl("file:///android_asset/index.html");
-                  }
-              }
-              """))
-          print("project created")
+          pathlib.Path("android/build.gradle").write_text("buildscript { repositories { google(); mavenCentral() } dependencies { classpath 'com.android.tools.build:gradle:8.1.4' } } allprojects { repositories { google(); mavenCentral() } }\n")
+          pathlib.Path("android/gradle/wrapper/gradle-wrapper.properties").write_text("distributionBase=GRADLE_USER_HOME\ndistributionPath=wrapper/dists\ndistributionUrl=https\\://services.gradle.org/distributions/gradle-8.0-bin.zip\nzipStoreBase=GRADLE_USER_HOME\nzipStorePath=wrapper/dists\n")
+          pathlib.Path("android/app/build.gradle").write_text("apply plugin: 'com.android.application'\nandroid { namespace 'com.marsal.app' compileSdk 34 defaultConfig { applicationId 'com.marsal.app' minSdk 24 targetSdk 34 versionCode 1 versionName '1.0' } buildTypes { release { minifyEnabled false } } compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 } }\n")
+          pathlib.Path("android/app/src/main/AndroidManifest.xml").write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/><uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/><uses-permission android:name="android.permission.READ_CONTACTS"/><application android:label="Marsal" android:usesCleartextTraffic="true"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>')
+          main = r'''
+          package com.marsal.app;
+          import android.app.Activity; import android.content.Intent; import android.net.Uri; import android.os.Bundle; import android.webkit.*;
+          public class MainActivity extends Activity {
+            WebView w; ValueCallback<Uri[]> fileCb; final int REQ=100;
+            @Override protected void onCreate(Bundle s){ super.onCreate(s); w=new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true); w.getSettings().setDomStorageEnabled(true);
+              w.getSettings().setAllowFileAccess(true); w.getSettings().setAllowContentAccess(true);
+              w.setWebChromeClient(new WebChromeClient(){
+                @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p){ fileCb=cb; Intent i=new Intent(Intent.ACTION_GET_CONTENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); startActivityForResult(Intent.createChooser(i,"اختر ملف"), REQ); return true; }
+              });
+              setContentView(w); w.loadUrl("file:///android_asset/index.html");
+            }
+            @Override protected void onActivityResult(int rc,int res,Intent d){ super.onActivityResult(rc,res,d); if(rc==REQ&&fileCb!=null){ Uri[] r=null; if(res==RESULT_OK&&d!=null){ if(d.getClipData()!=null){ int n=d.getClipData().getItemCount(); r=new Uri[n]; for(int k=0;k<n;k++) r[k]=d.getClipData().getItemAt(k).getUri(); } else if(d.getData()!=null) r=new Uri[]{d.getData()}; } fileCb.onReceiveValue(r); fileCb=null; } }
+            @Override public void onBackPressed(){ w.evaluateJavascript("handleBack()", v->{ if(v!=null && v.contains("false")) super.onBackPressed(); }); }
+          }
+          '''
+          pathlib.Path("android/app/src/main/java/com/marsal/app/MainActivity.java").write_text(main)
+          print("ok")
           PYEOF
       - name: Build APK
         run: |
