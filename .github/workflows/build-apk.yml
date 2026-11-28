@@ -79,28 +79,4 @@ jobs:
           import android.os.Bundle;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
-          public class MainActivity extends Activity {
-              @Override protected void onCreate(Bundle s) {
-                  super.onCreate(s);
-                  WebView w = new WebView(this);
-                  WebSettings st = w.getSettings();
-                  st.setJavaScriptEnabled(true);
-                  st.setDomStorageEnabled(true);
-                  setContentView(w);
-                  w.loadUrl("file:///android_asset/index.html");
-              }
-          }
-          EOF
-
-      - name: Build APK
-        run: |
-          cd android
-          curl -L -o gradlew https://raw.githubusercontent.com/gradle/gradle/v8.0.0/gradlew
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: marsal-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          public
