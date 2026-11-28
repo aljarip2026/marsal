@@ -10,9 +10,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: 8.5
       - name: Prepare
         run: |
           python3 << 'PYEOF'
@@ -25,8 +22,8 @@ jobs:
           (base/"assets").mkdir(parents=True, exist_ok=True)
           for f in pathlib.Path("www").glob("*"):
               shutil.copy(f, base/"assets"/f.name)
-          pathlib.Path("android/settings.gradle").write_text("pluginManagement { repositories { gradlePluginPortal(); google(); mavenCentral() } }\ndependencyResolutionManagement { repositories { google(); mavenCentral() } }\ninclude ':app'\n")
-          pathlib.Path("android/build.gradle").write_text("plugins { id 'com.android.application' version '8.1.4' apply false }\nallprojects { repositories { google(); mavenCentral() } }\n")
+          pathlib.Path("android/settings.gradle").write_text("include ':app'\n")
+          pathlib.Path("android/build.gradle").write_text("buildscript { repositories { google(); mavenCentral() } dependencies { classpath 'com.android.tools.build:gradle:8.1.4' } } allprojects { repositories { google(); mavenCentral() } }\n")
           pathlib.Path("android/app/build.gradle").write_text("apply plugin: 'com.android.application'\nandroid { namespace 'com.marsal.app' compileSdk 34 defaultConfig { applicationId 'com.marsal.app' minSdk 24 targetSdk 34 versionCode 1 versionName '1.0' } buildTypes { release { minifyEnabled false } } compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 } }\n")
           pathlib.Path("android/app/src/main/AndroidManifest.xml").write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/><uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/><uses-permission android:name="android.permission.READ_CONTACTS"/><application android:label="Marsal" android:usesCleartextTraffic="true"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>')
           lines = []
@@ -90,7 +87,10 @@ jobs:
       - name: Build APK
         run: |
           cd android
-          gradle assembleDebug
+          curl -L -o gradlew https://raw.githubusercontent.com/gradle/gradle/v8.0.0/gradlew
+          curl -L -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.0.0/gradle/wrapper/gradle-wrapper.jar
+          chmod +x gradlew
+          ./gradlew assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
