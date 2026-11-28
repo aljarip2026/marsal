@@ -1,5 +1,5 @@
 {
   "appId": "com.marsal.app",
   "appName": "Marsal",
-  "webDir": "."
+  "webDir": "www"
 }
